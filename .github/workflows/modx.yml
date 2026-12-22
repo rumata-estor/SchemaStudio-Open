@@ -1,0 +1,45 @@
+name: MODX compatibility
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ci/modx-compatibility']
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        modx: ['2.8.8', '3.2.4']
+    services:
+      db:
+        image: mariadb:10.11
+        ports:
+          - 3306:3306
+        env:
+          MARIADB_RANDOM_ROOT_PASSWORD: '1'
+          MARIADB_DATABASE: modx
+          MARIADB_USER: tester
+          MARIADB_PASSWORD: disposable
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mysqli, ctype, mbstring, xml, gd, zip, curl, intl
+          coverage: none
+      - shell: bash
+        run: bash tests/integration/run.sh '${{ matrix.modx }}' 2>&1 | tee results.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.modx }}
+          path: results.log
+          retention-days: 7
