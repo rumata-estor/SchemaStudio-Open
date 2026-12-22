@@ -68,3 +68,30 @@ $m->stored['resource'][21]=stored($legacy);$g=byType($studio->buildGraph(21));ch
 $p['enabled']=false;SchemaStudioGlobalConfig::save($m,'web',$p);check($studio->buildGraph(21)['graph']===$before,'disabled global profile restores exact base graph');
 
 $cfg=$config;$cfg['blocks']['WebPage']['properties']['description']=['enabled'=>true,'source'=>'manual','value'=>'[[!example]]'];$m->stored['template'][7]=stored($cfg);$html=$studio->render();preg_match('~<script[^>]*>(.*?)</script>~s',$html,$matches);$decoded=json_decode($matches[1]??'',true);check(strpos($html,'[[!example]]')===false&&($decoded['@graph'][0]['description']??'')==='[[!example]]','MODX tag brackets escaped in rendered JSON, value roundtrip preserved');
+
+// Keep the shared fixtures unchanged for suites that include this file.
+$textModx = clone $m;
+$textModx->resource = $textModx->resources[1] = clone $m->resources[1];
+$textModx->stored['template'][7] = stored($config);
+unset($textModx->stored['resource'][21]);
+foreach ([
+    '<p>Доставка</p><p>Монтаж<br>Гарантия</p>' => 'Доставка Монтаж Гарантия',
+    '<ul><li>Замер</li><li>Монтаж</li></ul>' => 'Замер Монтаж',
+    '<table><tr><th>Цена</th><td>1500</td></tr></table>' => 'Цена 1500',
+    'One<BR/>Two<br />Three' => 'One Two Three',
+    'A<div title="1 > 0">B</div>C' => 'A B C',
+    'Сверх<strong>прочный</strong>' => 'Сверхпрочный',
+    'A<br-icon>B</br-icon>C' => 'ABC',
+    'Цена&nbsp;за метр' => 'Цена за метр',
+    'A&lt;br&gt;B' => 'A<br>B',
+] as $markup => $expectedText) {
+    $textModx->resource->data['description'] = $markup;
+    $output = (new SchemaStudio($textModx))->render();
+    preg_match('~<script[^>]*>(.*?)</script>~s', $output, $script);
+    $document = json_decode($script[1] ?? '', true);
+    $nodes = byType(['graph' => $document['@graph'] ?? []]);
+    foreach (['WebPage', 'Service'] as $nodeType) {
+        check(($nodes[$nodeType]['description'] ?? null) === $expectedText,
+            $nodeType . ' description from ' . $markup);
+    }
+}

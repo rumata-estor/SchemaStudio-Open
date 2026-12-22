@@ -294,7 +294,15 @@ class SchemaStudioResourceHelper
     public function cleanText($value)
     {
         if (!is_scalar($value) || strlen((string)$value) > 65536 || preg_match('//u', (string)$value) !== 1) return '';
-        $value = html_entity_decode(strip_tags((string)$value), ENT_QUOTES, 'UTF-8');
+        // Mark block boundaries before stripping tags. Leave attributes (including quoted >) to strip_tags.
+        $value = preg_replace(
+            '~</?(?:br|hr|p|div|h[1-6]|ul|ol|li|dl|dt|dd|table|caption|thead|tbody|tfoot|tr|th|td|'
+            . 'article|section|header|footer|main|aside|nav|address|blockquote|pre|figure|figcaption|'
+            . 'details|summary|form|fieldset|legend)(?=[\s/>])~i',
+            ' $0',
+            (string)$value
+        );
+        $value = html_entity_decode(strip_tags($value), ENT_QUOTES, 'UTF-8');
         $value = preg_replace('/\s+/u', ' ', $value);
         return trim($value);
     }
